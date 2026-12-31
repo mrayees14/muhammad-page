@@ -20,6 +20,8 @@ body { overflow: hidden; background: #141b24; font-family: system-ui, sans-serif
 <div><strong>Wreck Arena HD</strong></div>
 <div>WASD / Arrows: Drive | Space: Handbrake</div>
 <div>Enter: Unflip | R: Repair | C: Cam | T: Slow-Mo</div>
+<div>1-7: Switch Car | I: AI Traffic (ON)</div>
+<div id="carLabel">Car: Commuter</div>
 <div id="stats">Loading 3D engine...</div>
 <div id="barWrap"><div id="healthBar"></div></div>
 <div id="err"></div>
@@ -345,6 +347,7 @@ pushDebris(loose, new CANNON.Sphere(0.47), 18, w.m.position, w.m.quaternion, bod
 car.hp = Math.max(0, car.hp - imp * 0.65);
 if (isPlayer) {
 hits++;
+playCrash(imp);
 shake = Math.min(0.85, shake + imp * 0.032);
 if (imp > 13) hitStop = 0.04;
 }
@@ -360,6 +363,26 @@ createCar(10, 28, 0x16a34a, false)
 const cars = Array.of(player, ai.at(0), ai.at(1), ai.at(2));
 addEventListener("keydown", (e) => {
 keys.set(e.code, true);
+initAudio();
+if (e.code === "KeyI") {
+aiOn = !aiOn;
+for (const c of ai) {
+c.mesh.visible = aiOn;
+for (const w of c.wheels) w.m.visible = aiOn && w.attached;
+if (!aiOn) { c.body.velocity.set(0, 0, 0); c.body.angularVelocity.set(0, 0, 0); }
+}
+}
+if (e.code.startsWith("Digit")) {
+const idx = Number(e.code.slice(5)) - 1;
+if (idx >= 0 && idx < carSpecs.length) {
+activeSpec = idx;
+const sp = carSpecs.at(idx);
+player.body.mass = sp.mass;
+player.body.updateMassProperties();
+player.mesh.scale.set(sp.w / 2.14, sp.h / 0.72, sp.l / 4.55);
+carLabel.textContent = "Car: " + sp.name + " | AI: " + (aiOn ? "ON" : "OFF");
+}
+}
 if (e.code === "KeyC") camMode = (camMode + 1) % 3;
 if (e.code === "KeyT") tScale = tScale === 1 ? 0.3 : 1;
 if (e.code === "Enter") {
@@ -412,6 +435,99 @@ renderer.setSize(innerWidth, innerHeight);
 const stats = document.getElementById("stats");
 const hpBar = document.getElementById("healthBar");
 const clock = new THREE.Clock();
+const carSpecs = Array.of(
+{ name: "Commuter", color: 0xe11d48, mass: 430, power: 2600, awd: false, w: 2.1, h: 0.72, l: 4.5, cabH: 0.64, cabL: 2.08, cabZ: -0.22, wheelR: 0.49 },
+{ name: "Fast Coupe", color: 0xf97316, mass: 380, power: 3900, awd: true, w: 2.18, h: 0.56, l: 4.65, cabH: 0.5, cabL: 1.85, cabZ: -0.35, wheelR: 0.47 },
+{ name: "Pickup", color: 0x0284c7, mass: 560, power: 3200, awd: true, w: 2.28, h: 0.84, l: 5.2, cabH: 0.72, cabL: 1.55, cabZ: 0.45, wheelR: 0.56 },
+{ name: "4x4 Offroader", color: 0x15803d, mass: 540, power: 3300, awd: true, w: 2.24, h: 0.88, l: 4.55, cabH: 0.78, cabL: 2.35, cabZ: -0.15, wheelR: 0.6 },
+{ name: "Hatchback", color: 0xeab308, mass: 390, power: 2550, awd: false, w: 2.02, h: 0.7, l: 3.95, cabH: 0.66, cabL: 2.15, cabZ: -0.32, wheelR: 0.46 },
+{ name: "Minivan", color: 0x94a3b8, mass: 590, power: 2650, awd: false, w: 2.22, h: 0.9, l: 5.05, cabH: 0.82, cabL: 3.1, cabZ: -0.25, wheelR: 0.5 },
+{ name: "Wedge Interceptor", color: 0x7c3aed, mass: 680, power: 4300, awd: true, w: 2.35, h: 0.62, l: 4.9, cabH: 0.46, cabL: 1.5, cabZ: -0.4, wheelR: 0.52 }
+);
+let activeSpec = 0;
+let aiOn = true;
+const carLabel = document.getElementById("carLabel");
+let audioCtx = null, engOsc = null, engGain = null;
+function initAudio() {
+if (audioCtx) return;
+const AC = window.AudioContext || window.webkitAudioContext;
+if (!AC) return;
+audioCtx = new AC();
+engOsc = audioCtx.createOscillator();
+engGain = audioCtx.createGain();
+engOsc.type = "sawtooth";
+engOsc.frequency.value = 52;
+engGain.gain.value = 0.035;
+const lp = audioCtx.createBiquadFilter();
+lp.type = "lowpass";
+lp.frequency.value = 260;
+engOsc.connect(lp);
+lp.connect(engGain);
+engGain.connect(audioCtx.destination);
+engOsc.start();
+}
+function playCrash(strength) {
+if (!audioCtx) return;
+const now = audioCtx.currentTime;
+const buf = audioCtx.createBuffer(1, Math.floor(audioCtx.sampleRate * 0.22), audioCtx.sampleRate);
+const ch = buf.getChannelData(0);
+for (let i = 0; i < ch.length; i++) ch.at ? null : null;
+for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ch.length * 0.28));
+const src = audioCtx.createBufferSource();
+src.buffer = buf;
+const g = audioCtx.createGain();
+g.gain.setValueAtTime(Math.min(0.45, strength * 0.03), now);
+g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+src.connect(g);
+g.connect(audioCtx.destination);
+src.start(now);
+}
+addEventListener("pointerdown", initAudio);
+for (let i = 0; i < 8; i++) {
+addBox(-68, 0.16, -55 + i * 7, 14, 0.32, 1.35, 0, 0, i % 2 === 0 ? 0xfacc15 : 0x1e293b);
+}
+for (let i = 0; i < 10; i++) {
+const side = i % 2 === 0 ? -3.4 : 3.4;
+addBox(-68 + side, 0.28, 12 + i * 5.2, 5.2, 0.56, 3.2, 0.14, 0, 0x64748b);
+}
+for (let i = 0; i < 18; i++) {
+const rx = 56 + (i % 6) * 7.5;
+const rz = -62 + Math.floor(i / 6) * 14;
+addBox(rx, 0.35 + (i % 3) * 0.25, rz, 6.2, 0.9, 6.2, (i % 3 - 1) * 0.22, (i % 2) * 0.35, 0x78716c);
+}
+addBox(68, 2.2, 34, 18, 4.4, 2.2, 0, 0, 0xdc2626);
+addBox(68, 2.2, 54, 18, 4.4, 2.2, 0, 0, 0xf97316);
+addBox(68, 1.9, 12, 10, 0.9, 14, -0.34, 0, 0x0ea5e9);
+const sawPos = new THREE.Vector3(24, 1.15, 42);
+const sawMesh = new THREE.Mesh(
+new THREE.CylinderGeometry(2.8, 2.8, 0.18, 24),
+new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.95, roughness: 0.18 })
+);
+sawMesh.position.copy(sawPos);
+scene.add(sawMesh);
+const dummies = new Array();
+function spawnDummy(dx, dz) {
+const limbs = new Array();
+const parts = Array.of(
+{ y: 1.55, s: new THREE.Vector3(0.38, 0.38, 0.38), c: 0xfde047 },
+{ y: 1.0, s: new THREE.Vector3(0.55, 0.72, 0.32), c: 0xf97316 },
+{ y: 0.35, s: new THREE.Vector3(0.24, 0.65, 0.24), c: 0x334155 }
+);
+for (const pt of parts) {
+const m = new THREE.Mesh(new THREE.BoxGeometry(pt.s.x, pt.s.y, pt.s.z), new THREE.MeshStandardMaterial({ color: pt.c }));
+m.castShadow = true;
+scene.add(m);
+const b = new CANNON.Body({ mass: 12, material: debrisMat, shape: new CANNON.Box(new CANNON.Vec3(pt.s.x / 2, pt.s.y / 2, pt.s.z / 2)) });
+b.position.set(dx, pt.y, dz);
+world.addBody(b);
+limbs.push({ m, b, hy: pt.y });
+}
+dummies.push({ x: dx, z: dz, limbs, hit: false, timer: 0 });
+}
+spawnDummy(-12, 36);
+spawnDummy(0, 40);
+spawnDummy(12, 36);
+spawnDummy(68, 28);
 (function loop() {
 requestAnimationFrame(loop);
 const rawDt = Math.min(clock.getDelta(), 0.05);
@@ -423,11 +539,25 @@ return;
 const dt = rawDt * tScale;
 const thr = (keys.get("KeyW") || keys.get("ArrowUp") ? -2600 : 0) + (keys.get("KeyS") || keys.get("ArrowDown") ? 1900 : 0);
 const str = (keys.get("KeyA") || keys.get("ArrowLeft") ? 0.5 : 0) + (keys.get("KeyD") || keys.get("ArrowRight") ? -0.5 : 0);
-player.vehicle.setSteeringValue(str, 0);
-player.vehicle.setSteeringValue(str, 1);
-player.vehicle.applyEngineForce(player.wheels.at(2).attached ? thr : thr * 0.35, 2);
-player.vehicle.applyEngineForce(player.wheels.at(3).attached ? thr : thr * 0.35, 3);
+const fl = player.wheels.at(0).attached ? 1 : 0;
+const fr = player.wheels.at(1).attached ? 1 : 0;
+const steerScale = (fl + fr) === 0 ? 0 : (fl + fr) === 1 ? 0.45 : 1;
+const pull = (fl - fr) * 0.14;
+player.vehicle.setSteeringValue(str * steerScale + pull, 0);
+player.vehicle.setSteeringValue(str * steerScale + pull, 1);
+const spNow = carSpecs.at(activeSpec);
+const pwr = thr * (spNow.power / 2600);
+player.vehicle.applyEngineForce(player.wheels.at(2).attached ? pwr : pwr * 0.25, 2);
+player.vehicle.applyEngineForce(player.wheels.at(3).attached ? pwr : pwr * 0.25, 3);
+if (spNow.awd) {
+player.vehicle.applyEngineForce(fl ? pwr * 0.65 : 0, 0);
+player.vehicle.applyEngineForce(fr ? pwr * 0.65 : 0, 1);
+}
+if (engOsc && audioCtx) {
+engOsc.frequency.setTargetAtTime(48 + player.body.velocity.length() * 5.2, audioCtx.currentTime, 0.06);
+}
 for (let i = 0; i < 4; i++) player.vehicle.setBrake(keys.get("Space") ? (i >= 2 ? 105 : 35) : 0, i);
+if (aiOn) {
 for (const c of ai) {
 const tp = new THREE.Vector3().subVectors(player.body.position, c.body.position).setY(0).normalize();
 const r = new THREE.Vector3(1, 0, 0).applyQuaternion(c.body.quaternion);
@@ -436,6 +566,52 @@ c.vehicle.setSteeringValue(s, 0);
 c.vehicle.setSteeringValue(s, 1);
 c.vehicle.applyEngineForce(-1750, 2);
 c.vehicle.applyEngineForce(-1750, 3);
+}
+}
+sawMesh.rotation.y += dt * 16;
+for (const c of cars) {
+if (c.mesh.position.distanceTo(sawPos) < 3.6 && c.spawnGrace <= 0) {
+burst(sawPos, 10, false);
+playCrash(12);
+c.hp = Math.max(0, c.hp - dt * 32);
+for (const p of c.panels) {
+if (p.attached && Math.random() < dt * 2.2) {
+p.attached = false;
+if (c.isPlayer) lost++;
+const wp = new THREE.Vector3(), wq = new THREE.Quaternion();
+p.mesh.getWorldPosition(wp);
+p.mesh.getWorldQuaternion(wq);
+c.mesh.remove(p.mesh);
+p.mesh.position.copy(wp);
+p.mesh.quaternion.copy(wq);
+scene.add(p.mesh);
+pushDebris(p.mesh, new CANNON.Box(new CANNON.Vec3(p.size.x / 2, p.size.y / 2, p.size.z / 2)), 16, wp, wq, c.body.velocity, 16);
+}
+}
+}
+}
+for (const dm of dummies) {
+for (const lm of dm.limbs) {
+lm.m.position.copy(lm.b.position);
+lm.m.quaternion.copy(lm.b.quaternion);
+if (!dm.hit && lm.b.velocity.length() > 2.2) {
+dm.hit = true;
+dm.timer = 15.0;
+playCrash(8);
+}
+}
+if (dm.hit) {
+dm.timer -= dt;
+if (dm.timer <= 0) {
+dm.hit = false;
+for (const lm of dm.limbs) {
+lm.b.position.set(dm.x, lm.hy, dm.z);
+lm.b.velocity.set(0, 0, 0);
+lm.b.angularVelocity.set(0, 0, 0);
+lm.b.quaternion.setFromEuler(0, 0, 0);
+}
+}
+}
 }
 world.step(1 / 60, dt, 3);
 smokeT += dt;
