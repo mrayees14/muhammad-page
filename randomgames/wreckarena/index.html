@@ -451,12 +451,12 @@ c.wheels.at(i).m.quaternion.copy(t.quaternion);
 if (c.hp < 65 && smokeT > 0.09) {
 burst(new THREE.Vector3(0, 0.65, 1.5).applyQuaternion(c.mesh.quaternion).add(c.mesh.position), 1, true, c.hp < 30 ? 0.08 : 0.38);
 }
-if (c.cd > 0) c.cd -= dt;
+if (c["cd"] > 0) c["cd"] -= dt;
 else {
 for (const p of portals) {
 if (c.mesh.position.distanceTo(p.pos) < 3.4) {
 c.body.position.set(p.out.x, p.out.y + 0.8, p.out.z);
-c.cd = 1.6;
+c["cd"] = 1.6;
 break;
 }
 }
