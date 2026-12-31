@@ -64,8 +64,8 @@ world.defaultContactMaterial.restitution = 0.24;
 const groundMat = new CANNON.Material("ground");
 const debrisMat = new CANNON.Material("debris");
 world.addContactMaterial(new CANNON.ContactMaterial(debrisMat, groundMat, { friction: 0.55, restitution: 0.36 }));
-const floor = new CANNON.Body({ mass: 0, material: groundMat, shape: new CANNON.Plane() });
-floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+const floor = new CANNON.Body({ mass: 0, material: groundMat, shape: new CANNON.Box(new CANNON.Vec3(120, 1, 120)) });
+floor.position.set(0, -1, 0);
 world.addBody(floor);
 const floorMesh = new THREE.Mesh(
 new THREE.PlaneGeometry(240, 240, 48, 48),
