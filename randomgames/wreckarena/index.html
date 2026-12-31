@@ -439,6 +439,7 @@ c.vehicle.applyEngineForce(-1750, 3);
 }
 world.step(1 / 60, dt, 3);
 smokeT += dt;
+for (const c of cars) {
 if (c.spawnGrace > 0) c.spawnGrace -= dt;
 c.mesh.position.copy(c.body.position);
 c.mesh.quaternion.copy(c.body.quaternion);
