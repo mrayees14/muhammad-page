@@ -289,22 +289,31 @@ function dentMesh(mesh, hit, rad, str, dir) {
 const pos = mesh.geometry.attributes.position;
 const base = mesh.geometry.userData.base;
 const v = new THREE.Vector3();
+const localDir = dir.clone().normalize();
 let dirty = false;
 for (let i = 0; i < pos.count; i++) {
 v.fromBufferAttribute(pos, i);
 const dist = v.distanceTo(hit);
 if (dist < rad) {
-const push = str * Math.pow(1 - dist / rad, 1.6);
-const ripple = Math.sin(i * 12.9898) * 0.5 * push * 0.28;
-v.addScaledVector(dir, push);
-v.y += Math.abs(ripple) * 0.55;
-v.x += ripple * 0.4;
+const falloff = Math.pow(1 - dist / rad, 1.85);
+const push = str * falloff;
+const crease = Math.sin(v.z * 11.0 + v.x * 7.0) * 0.08 * push;
+v.addScaledVector(localDir, push);
+v.y += Math.abs(crease) * 1.15;
+v.x += crease * 0.65;
 const bx = base.at(i * 3), by = base.at(i * 3 + 1), bz = base.at(i * 3 + 2);
 const dx = v.x - bx, dy = v.y - by, dz = v.z - bz;
 const len = Math.hypot(dx, dy, dz);
-if (len > 0.62) v.set(bx + dx * 0.62 / len, by + dy * 0.62 / len, bz + dz * 0.62 / len);
+const maxFold = 0.72;
+if (len > maxFold) v.set(bx + dx * maxFold / len, by + dy * maxFold / len, bz + dz * maxFold / len);
 pos.setXYZ(i, v.x, v.y, v.z);
 dirty = true;
+}
+}
+if (dirty) {
+pos.needsUpdate = true;
+mesh.geometry.computeVertexNormals();
+}
 }
 }
 if (dirty) {
@@ -391,6 +400,20 @@ g.add(barrel);
 const grille = new THREE.Mesh(new THREE.BoxGeometry(w * 0.56, h * 0.32, 0.08), dark);
 grille.position.set(0, -h * 0.08, l * 0.5 + 0.01);
 g.add(grille);
+const frameMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.72, metalness: 0.55 });
+const radMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.8 });
+const cageMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.55 });
+for (const rx of Array.of(-w * 0.24, w * 0.24)) {
+const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, l * 0.76), frameMat);
+rail.position.set(rx, -h * 0.12, 0);
+g.add(rail);
+}
+const radiator = new THREE.Mesh(new THREE.BoxGeometry(w * 0.48, h * 0.42, 0.12), radMat);
+radiator.position.set(0, h * 0.04, l * 0.36);
+g.add(radiator);
+const rollBar = new THREE.Mesh(new THREE.TorusGeometry(w * 0.3, 0.04, 8, 20, Math.PI), cageMat);
+rollBar.position.set(0, h * 0.45, cabZ - cabLen * 0.12);
+g.add(rollBar);
 const headMat = new THREE.MeshBasicMaterial({ color: 0xfff7cc });
 const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
 for (const sx of Array.of(-w * 0.34, w * 0.34)) {
@@ -577,7 +600,7 @@ return { m, off: o, attached: true };
 });
 const car = { vehicle, body, mesh: built.g, targets: built.targets, panels: built.panels, wheels, isPlayer, spec, hp: 100, cd: 0, spawnGrace: 2.5, stuckT: 0, sx: x, sz: z };
 body.addEventListener("collide", (e) => {
-if (car.spawnGrace > 0) return;
+if (car.spawnGrace > 0 || body.velocity.length() < 3.5) return;
 const imp = Math.abs(e.contact.getImpactVelocityAlongNormal());
 if (imp < 5.5) return;
 const rl = e.contact.bi === body ? e.contact.ri : e.contact.rj;
@@ -601,9 +624,9 @@ scene.add(p.mesh);
 pushDebris(p.mesh, new CANNON.Box(new CANNON.Vec3(p.size.x / 2, p.size.y / 2, p.size.z / 2)), 16, wp, wq, body.velocity, Math.min(15, imp * 0.8));
 }
 }
-if (imp >= 22 && body.velocity.length() > 10 && spec.kind !== "tank") {
+if (imp >= 24 && body.velocity.length() > 11 && spec.kind !== "tank") {
 for (const w of car.wheels) {
-if (w.attached && w.off.distanceTo(lh) < 1.85) {
+if (w.attached && w.off.distanceTo(lh) < 1.55) {
 w.attached = false;
 if (isPlayer) lost++;
 const loose = makeWheel(spec.wheelR, false);
@@ -612,6 +635,9 @@ loose.quaternion.copy(w.m.quaternion);
 scene.add(loose);
 w.m.visible = false;
 pushDebris(loose, new CANNON.Sphere(spec.wheelR * 0.94), 18, w.m.position, w.m.quaternion, body.velocity, 14);
+break;
+}
+}
 }
 }
 }
@@ -632,10 +658,15 @@ for (const w of car.wheels) scene.remove(w.m);
 }
 let player = createVehicle(0, 12, activeSpec, true);
 const ai = Array.of(
-createVehicle(-14, -8, 4, false),
+createVehicle(-14, -4, 4, false),
 createVehicle(16, -6, 1, false),
 createVehicle(10, 28, 5, false)
 );
+for (const c of ai) {
+c.spawnGrace = 3.5;
+c.hp = 100;
+for (const w of c.wheels) { w.attached = true; w.m.visible = true; }
+}
 const carLabel = document.getElementById("carLabel");
 function refreshLabel() {
 carLabel.textContent = "Car: " + carSpecs.at(activeSpec).name + " | AI: " + (aiOn ? "ON" : "OFF") + " | Cam: " + camNames.at(camMode);
