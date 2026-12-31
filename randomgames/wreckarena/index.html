@@ -28,8 +28,8 @@ body { overflow: hidden; background: #141b24; font-family: system-ui, sans-serif
 const errBox = document.getElementById("err");
 window.addEventListener("error", (e) => { errBox.textContent = e.message; });
 window.addEventListener("unhandledrejection", (e) => { errBox.textContent = String(e.reason); });
-const THREE = await import("esm.sh");
-const CANNON = await import("esm.sh");
+const THREE = await import(proto + host + "/npm/three@0.170.0/" + "+esm");
+const CANNON = await import(proto + host + "/npm/cannon-es@0.20.0/" + "+esm");
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x88bfe8);
 scene.fog = new THREE.Fog(0x88bfe8, 95, 270);
