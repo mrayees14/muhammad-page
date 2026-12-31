@@ -24,6 +24,11 @@ body { overflow: hidden; background: #141b24; font-family: system-ui, sans-serif
 <div id="barWrap"><div id="healthBar"></div></div>
 <div id="err"></div>
 </div>
+  <script>
+window.addEventListener("error", function (e) {
+document.getElementById("err").textContent = "Line " + e.lineno + ": " + e.message;
+}, true);
+</script>
 <script type="module">
 const errBox = document.getElementById("err");
 window.addEventListener("error", (e) => { errBox.textContent = e.message; });
