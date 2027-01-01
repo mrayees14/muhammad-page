@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Steal a Bomb — Brainrot Conveyor Edition</title>
+  <style>
+    :root { --bg:#0c0f17; --panel:#151a26; --border:#283147; --text:#f1f5f9; --muted:#94a3b8; --accent:#f97316; --good:#22c55e; --danger:#ef4444; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:radial-gradient(circle at top,#171f33 0%,var(--bg) 55%); color:var(--text); padding:14px; }
+    .wrap { max-width:1120px; margin:0 auto; display:grid; gap:12px; }
+    .bar,.card { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:13px; }
+    .bar,.row-between { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; }
+    .sub { font-size:12px; color:var(--muted); }
+    .stats { display:flex; flex-wrap:wrap; gap:14px; font-size:14px; }
+    .actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    button { background:var(--accent); color:#0b0d12; border:0; border-radius:9px; padding:8px 12px; font-weight:800; cursor:pointer; }
+    button.secondary { background:#263047; color:var(--text); }
+    button.danger { background:var(--danger); color:#fff; }
+    button:disabled { opacity:.42; cursor:not-allowed; }
+    input { background:#0e131f; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:7px 10px; width:155px; }
+    .belt { display:grid; grid-template-columns:repeat(auto-fill,minmax(195px,1fr)); gap:10px; margin-top:8px; padding:10px; border-radius:12px; background:repeating-linear-gradient(-45deg,#101522,#101522 14px,#171f31 14px,#171f31 28px); border:1px solid #334155; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; margin-top:8px; }
+    .rivals { display:grid; gap:10px; margin-top:8px; }
+    .slot { background:#0f1420; border:1px solid var(--border); border-radius:12px; padding:10px; font-size:13px; display:grid; gap:5px; }
+    .model-box { display:flex; justify-content:center; align-items:center; height:90px; border-radius:10px; background:radial-gradient(circle at 50% 45%,#1e293b 0%,#0b0f19 75%); }
+    .floor-title { margin:12px 0 4px; font-size:13px; color:var(--muted); font-weight:700; }
+    .tag { display:inline-block; width:fit-content; font-size:11px; font-weight:800; padding:2px 8px; border-radius:99px; color:#090b10; }
+    .Common { background:#cbd5e1; } .Uncommon { background:#4ade80; } .Rare { background:#38bdf8; }
+    .Epic { background:#c084fc; } .Legendary { background:#fbbf24; } .Mythic { background:#fb7185; }
+    .Secret { background:#2dd4bf; } .Trick { background:#f97316; color:#fff; }
+    .log { font-size:13px; color:#e2e8f0; min-height:20px; }
+    .alert-banner { position:fixed; inset:0; display:none; place-items:center; background:rgba(15,5,5,.78); z-index:9999; pointer-events:none; text-align:center; padding:24px; }
+    .alert-banner.show { display:grid; }
+    .alert-text { font-size:clamp(2.1rem,6.2vw,4.8rem); font-weight:900; color:#ff3b3b; text-transform:uppercase; text-shadow:0 6px 28px rgba(0,0,0,.9),0 0 24px rgba(239,68,68,.85); }
+  </style>
+</head>
+<body>
+  <div id="alertBanner" class="alert-banner">
+    <div id="alertText" class="alert-text">PLAYER STOLE YOUR BOMB!</div>
+  </div>
+  <div class="wrap">
+    <header class="bar">
+      <div>
+        <strong>STEAL A BOMB — BRAINROT CONVEYOR EDITION</strong>
+        <div class="sub">Player: <span id="playerName"></span> · Device: <span id="deviceId"></span> · Sync: <span id="syncMode"></span> · Index: <span id="discovered">0</span>/100</div>
+      </div>
+      <div class="actions">
+        <input id="nameInput" maxlength="18" placeholder="Player name" />
+        <button class="secondary" id="saveNameBtn">Save Name</button>
+      </div>
+    </header>
+    <section class="bar">
+      <div class="stats">
+        <span>Cash: <b id="cash">$0</b></span>
+        <span>Income: <b id="income">$0/s</b></span>
+        <span>Floors: <b id="floors">1</b>/9</span>
+        <span>Rebirths: <b id="rebirths">0</b>/8 (<span id="mult">1.00x</span>)</span>
+        <span>Slap: <b id="slapName">Paper Hand</b></span>
+        <span>Pity: <b id="pity">0/25 M · 0/80 S</b></span>
+      </div>
+      <div class="actions">
+        <button id="lockBtn">Lock Base (30s)</button>
+        <button class="secondary" id="rebirthBtn">Rebirth</button>
+        <button class="danger" id="simRaidBtn">Test Steal Alert</button>
+      </div>
+    </section>
+    <section class="card"><div id="log" class="log">Lock your base first, then sneak up to an unlocked rival base to steal a bomb.</div></section>
+    <section class="card">
+      <div class="row-between">
+        <strong>Conveyor Belt (100 Bombs, Conveyor-Only Trick Bombs &amp; Mystery Bombs)</strong>
+        <button class="secondary" id="cycleBeltBtn">Next Belt Wave</button>
+      </div>
+      <div id="belt" class="belt"></div>
+    </section>
+    <section class="card"><strong>Slap Shop (Higher Cost = Stronger Knockback)</strong><div id="slapShop" class="grid"></div></section>
+    <section class="card"><strong>Your Base</strong><div id="myBase"></div></section>
+    <section class="card"><strong>Other Players' Bases (Lock Yours → Sneak Up → Wait for Unlock → Steal)</strong><div id="rivals" class="rivals"></div></section>
+  </div>
+  <script>
+      const FIREBASE_DB_URL = "";
+    const SLOTS_PER_FLOOR = 4;
+    const START_CASH = 5000;
+    const MYTHIC_PITY = 25;
+    const SECRET_PITY = 80;
+    const STORAGE_ID_KEY = "sab_device_id";
+    const STORAGE_STATE_KEY = "sab_brainrot_state_v7";
+    const REBIRTH_COSTS =;
+    const REBIRTH_MULTS = [1, 1.5, 2.25, 3.5, 5.5, 8.5, 13, 18.5, 25];
+    const MAX_REBIRTHS = REBIRTH_COSTS.length;
+
+    const SLAPS = [
+      { id:"paper_hand", name:"Paper Hand", cost:0, knockback:180, desc:"Light nudge (180m)" },
+      { id:"rubber_spatula", name:"Rubber Spatula", cost:45000, knockback:310, desc:"Flings raiders past gate (310m)" },
+      { id:"frying_panini", name:"Frying Panini", cost:1800000, knockback:460, desc:"Loud clang + big launch (460m)" },
+      { id:"golden_gloveini", name:"Golden Gloveini", cost:65000000, knockback:630, desc:"Sends thieves across lane (630m)" },
+      { id:"turbo_yeeter", name:"Turbo Yeeter 9000", cost:2400000000, knockback:790, desc:"Launches raiders to orbit (790m)" },
+      { id:"cosmic_slapini", name:"Cosmic Slapini", cost:85000000000, knockback:980, desc:"Max map-wide knockback (980m)" }
+    ];
+
+    const TRICK_BOMBS = [
+      { id:"trick_toilletto", name:"Fakeini Toilletto", disguiseRarity:"Mythic", cost:120000, shape:"toilet", eyes:"spiral", color:"#f97316" },
+      { id:"trick_nukeini", name:"Prankini Nukeini", disguiseRarity:"Secret", cost:650000, shape:"nuke", eyes:"manic", color:"#ef4444" },
+      { id:"trick_cappuccino", name:"Trollini Boomaccino", disguiseRarity:"Legendary", cost:260000, shape:"keg", eyes:"googly", color:"#eab308" }
+    ];
+
+    const MYSTERY_BOMBS = [
+      { id:"mystery_legendary", name:"Legendary Mystery Bomb", rarity:"Legendary", cost:85000000, sameChance:0.90, aboveRarity:"Mythic", color:"#fbbf24", eyes:"visor" },
+      { id:"mystery_mythic", name:"Mythic Mystery Bomb", rarity:"Mythic", cost:1500000000, sameChance:0.92, aboveRarity:"Secret", color:"#fb7185", eyes:"triple" },
+      { id:"mystery_secret", name:"Secret Mystery Bomb", rarity:"Secret", cost:26000000000, sameChance:0.88, aboveRarity:"TopSecret", color:"#2dd4bf", eyes:"laser" }
+    ];
+
+    const EYE_STYLES = ["googly", "laser", "cyclops", "sleepy", "manic", "spiral", "triple", "visor"];
+    const SHAPES = ["nuke", "toilet", "keg", "torpedo", "orb", "mortar"];
+
+    const TIER_SPECS = [
+      { rarity:"Common", totalRate:42, minCost:2500, maxCost:12000, minIps:350, maxIps:1500, fuse:4, color:"#94a3b8",
+        names:["Sparklerino Capini","Popperino Paperini","Chalkini Snappini","Matchini Peaini","Tinni Crackerini","Lintini Puffini","Smokini Canisterini","Cinderini Pelletini","Corkini Thumpini","Sootini Marblini","Ashini Capsulini","Fizzini Buttonini","Gravelini Poppini","Wickini Stubbini","Brassini Dingini","Pineconini Poppini","Dustini Bangini","Pebblini Snappini","Candlini Burpini","Sodini Fizzini"] },
+      { rarity:"Uncommon", totalRate:22, minCost:15000, maxCost:90000, minIps:1800, maxIps:9500, fuse:5, color:"#22c55e",
+        names:["Toilletto Misello","Cherrini Poppini","Whistlini Tubini","Copperini Cracklini","Saltpetrini Poddini","Pepperini Cloudini","Brimstonini Eggini","Rivetini Chargini","Lanternini Burstini","Coilini Snappini","Steamini Cannini","Amberini Fusini","Mossini Grenadini","Sparkini Jarrini","Zincini Flarini","Tarini Ballini","Staticini Marblini","Hornini Blastini"] },
+      { rarity:"Rare", totalRate:15, minCost:110000, maxCost:750000, minIps:11000, maxIps:65000, fuse:6, color:"#38bdf8",
+        names:["Flashini Bangini","Prismini Flarini","Cobaltini Minini","Echoini Shellini","Frostini Canisterini","Magnetini Puckini","Quartzini Chargini","Galini Mortarino","Viperini Crackerini","Sirenini Poddini","Dynamoni Spherini","Anvilini Thuddini","Voltini Capsulini","Miragini Bombini","Coralini Depthini","Shrapnelini Bellini"] },
+      { rarity:"Epic", totalRate:10, minCost:950000, maxCost:8500000, minIps:80000, maxIps:620000, fuse:7, color:"#a855f7",
+        names:["Clusterino Kegini","Obsidiani Corini","Tempestini Drumini","Pulsini Satchelini","Magmini Flaskini","Phantomini Minini","Gravitini Cannini","Riftini Mortarino","Thunderini Caskini","Venomini Globini","Solarini Flarini","Craterini Drillini","Arcini Lanternini","Titanini Shellini"] },
+      { rarity:"Legendary", totalRate:6, minCost:11000000, maxCost:120000000, minIps:750000, maxIps:7200000, fuse:8, color:"#f59e0b",
+        names:["Tacticalini Nukeini","Plasmini Chargini","Supernovini Poddini","Aegisini Breakerini","Cometini Warheadini","Valkyrini Kegini","Infernini Vaultini","Krakenini Depthini","Monarchini Corini","Hyperioni Orbini","Sovereigni Shellini","Phoenixini Urnini"] },
+      { rarity:"Mythic", totalRate:3.8, minCost:160000000, maxCost:2200000000, minIps:9500000, maxIps:110000000, fuse:10, color:"#f43f5e",
+        names:["Singularitini Corini","Eclipsini Heartini","Chronoini Bombini","Astralini Leviathini","Voidini Reactorini","Starforgini Kegini","Nebulini Crownini","Oblivioni Pearlini","Quasarini Spherini","Celestialini Anvilini"] },
+      { rarity:"Secret", totalRate:1.2, minCost:3000000000, maxCost:45000000000, minIps:150000000, maxIps:1100000000, fuse:12, color:"#14b8a6",
+        names:["Paradoxini Seedini","Zeropointini Urnini","Horizonini Eventini","Omegaini Clockini","Genesisini Fusini","Infinitini Dicini","Eternitini Prismini","Nullini Sovereigni","Bigbangini Sparkini","Doomsdayini Relicini"] }
+    ];
+        const lerpExp = (min, max, t) => Math.round(min * Math.pow(max / min, t));
+    let globalIdx = 0;
+    const BOMBS = TIER_SPECS.flatMap(tier => {
+      const n = tier.names.length;
+      return tier.names.map((name, i) => {
+        const t = n > 1 ? i / (n - 1) : 1;
+        const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+        let shape = SHAPES[globalIdx % SHAPES.length];
+        if (id === "toilletto_misello") shape = "toilet";
+        if (id === "tacticalini_nukeini") shape = "nuke";
+        const eyes = EYE_STYLES[globalIdx++ % EYE_STYLES.length];
+        return {
+          id,
+          name,
+          rarity: tier.rarity,
+          color: tier.color,
+          shape,
+          eyes,
+          rate: tier.totalRate / n,
+          cost: lerpExp(tier.minCost, tier.maxCost, t),
+          ips: lerpExp(tier.minIps, tier.maxIps, t),
+          fuse: tier.fuse
+        };
+      });
+    });
+
+    const BOMB_BY_ID = Object.fromEntries(BOMBS.map(b => [b.id, b]));
+    const TRICK_BY_ID = Object.fromEntries(TRICK_BOMBS.map(t => [t.id, t]));
+    const BOMBS_BY_RARITY = Object.fromEntries(
+      TIER_SPECS.map(t => [t.rarity, BOMBS.filter(b => b.rarity === t.rarity)])
+    );
+    const dbBase = FIREBASE_DB_URL.replace(/\/+$/, "");
+
+    function renderEyesSvg(style) {
+      if (style === "cyclops") {
+        return '<ellipse cx="60" cy="44" rx="14" ry="12" fill="#fff" stroke="#0f172a" stroke-width="2.5"/><circle cx="62" cy="44" r="6" fill="#dc2626"/><circle cx="64" cy="42" r="2.2" fill="#fff"/>';
+      }
+      if (style === "laser") {
+        return '<rect x="38" y="38" width="18" height="10" rx="5" fill="#111827"/><rect x="64" y="38" width="18" height="10" rx="5" fill="#111827"/><circle cx="47" cy="43" r="3.6" fill="#ff2a55"/><circle cx="73" cy="43" r="3.6" fill="#ff2a55"/>';
+      }
+      if (style === "spiral") {
+        return '<circle cx="47" cy="44" r="9.5" fill="#fff" stroke="#0f172a" stroke-width="2"/><circle cx="73" cy="44" r="9.5" fill="#fff" stroke="#0f172a" stroke-width="2"/><path d="M47 44 m-5 0 a5 5 0 1 0 10 0 a3 3 0 1 0 -6 0" fill="none" stroke="#7c3aed" stroke-width="2"/><path d="M73 44 m-5 0 a5 5 0 1 0 10 0 a3 3 0 1 0 -6 0" fill="none" stroke="#7c3aed" stroke-width="2"/>';
+      }
+      if (style === "triple") {
+        return '<circle cx="44" cy="46" r="7.5" fill="#fff" stroke="#0f172a" stroke-width="2"/><circle cx="60" cy="36" r="6.5" fill="#fff" stroke="#0f172a" stroke-width="2"/><circle cx="76" cy="46" r="7.5" fill="#fff" stroke="#0f172a" stroke-width="2"/><circle cx="45" cy="46" r="3.2" fill="#0f172a"/><circle cx="60" cy="36" r="2.8" fill="#e11d48"/><circle cx="75" cy="46" r="3.2" fill="#0f172a"/>';
+      }
+      if (style === "visor") {
+        return '<rect x="35" y="37" width="50" height="13" rx="6.5" fill="#0ea5e9" stroke="#0f172a" stroke-width="2.5"/><line x1="41" y1="41" x2="72" y2="41" stroke="#e0f2fe" stroke-width="2.5" stroke-linecap="round"/>';
+      }
+      if (style === "sleepy") {
+        return '<circle cx="47" cy="45" r="8.5" fill="#fff" stroke="#0f172a" stroke-width="2"/><circle cx="73" cy="45" r="8.5" fill="#fff" stroke="#0f172a" stroke-width="2"/><circle cx="47" cy="47" r="3.4" fill="#0f172a"/><circle cx="73" cy="47" r="3.4" fill="#0f172a"/><path d="M38 43 Q47 39 56 43 M64 43 Q73 39 82 43" stroke="#0f172a" stroke-width="3" fill="none"/>';
+      }
+      if (style === "manic") {
+        return '<circle cx="46" cy="44" r="10.5" fill="#fef08a" stroke="#0f172a" stroke-width="2.2"/><circle cx="74" cy="44" r="7.5" fill="#fef08a" stroke="#0f172a" stroke-width="2.2"/><circle cx="48" cy="45" r="3" fill="#0f172a"/><circle cx="73" cy="43" r="2.6" fill="#0f172a"/>';
+      }
+      return '<circle cx="46" cy="44" r="9.5" fill="#fff" stroke="#0f172a" stroke-width="2.2"/><circle cx="74" cy="44" r="9.5" fill="#fff" stroke="#0f172a" stroke-width="2.2"/><circle cx="49" cy="46" r="4" fill="#0f172a"/><circle cx="71" cy="42" r="4" fill="#0f172a"/><circle cx="50.5" cy="44.5" r="1.4" fill="#fff"/><circle cx="72.5" cy="40.5" r="1.4" fill="#fff"/>';
+    }
+
+    function renderBombSvg(item) {
+      const g = "g_" + item.id.replace(/[^a-z0-9]/g, "");
+      const c = item.color || "#f97316";
+      const s = item.shape || "orb";
+      let body = "";
+      if (s === "toilet") {
+        body =
+          '<rect x="26" y="18" width="22" height="32" rx="6" fill="#f8fafc" stroke="#334155" stroke-width="2.5"/>' +
+          '<path d="M26 48 Q26 70 60 70 Q88 70 90 48 Z" fill="#e2e8f0" stroke="#334155" stroke-width="2.5"/>' +
+          '<ellipse cx="58" cy="48" rx="28" ry="6" fill="#cbd5e1" stroke="#334155" stroke-width="2"/>' +
+          '<path d="M36 36 L88 22 Q99 27 88 38 L38 50 Z" fill="url(#' + g + ')" stroke="#0f172a" stroke-width="2.2"/>' +
+          '<path d="M52 30 L56 48 M68 26 L72 44" stroke="#facc15" stroke-width="3.5"/>';
+      } else if (s === "nuke") {
+        body =
+          '<path d="M20 26 L36 38 L36 52 L20 64 Z" fill="#dc2626" stroke="#0f172a" stroke-width="2.2"/>' +
+          '<ellipse cx="62" cy="45" rx="34" ry="22" fill="url(#' + g + ')" stroke="#0f172a" stroke-width="2.5"/>' +
+          '<path d="M52 24 C57 38 57 52 52 66 M72 24 C77 38 77 52 72 66" stroke="#facc15" stroke-width="3" fill="none"/>' +
+          '<path d="M44 33 Q62 27 80 33" stroke="#ffffff" stroke-opacity="0.45" stroke-width="3" fill="none" stroke-linecap="round"/>';
+      } else if (s === "keg") {
+        body =
+          '<path d="M36 22 Q60 15 84 22 Q92 45 84 68 Q60 75 36 68 Q28 45 36 22 Z" fill="url(#' + g + ')" stroke="#0f172a" stroke-width="2.5"/>' +
+          '<path d="M33 34 Q60 39 87 34 M33 56 Q60 61 87 56" stroke="#94a3b8" stroke-width="4" fill="none"/>' +
+          '<path d="M60 19 Q68 8 79 12" stroke="#eab308" stroke-width="3" fill="none"/><circle cx="80" cy="12" r="4" fill="#fb923c"/>';
+      } else if (s === "torpedo") {
+        body =
+          '<path d="M18 32 L32 45 L18 58 Z" fill="#f97316" stroke="#0f172a" stroke-width="2"/>' +
+          '<path d="M30 30 L76 30 Q102 45 76 60 L30 60 Q22 45 30 30 Z" fill="url(#' + g + ')" stroke="#0f172a" stroke-width="2.5"/>' +
+          '<path d="M44 31 L44 59 M68 31 L68 59" stroke="#f8fafc" stroke-opacity="0.55" stroke-width="2.5"/>';
+      } else if (s === "mortar") {
+        body =
+          '<path d="M34 68 L86 68 L78 56 L42 56 Z" fill="#475569" stroke="#0f172a" stroke-width="2.2"/>' +
+          '<path d="M40 56 C36 32 46 16 60 16 C74 16 84 32 80 56 Z" fill="url(#' + g + ')" stroke="#0f172a" stroke-width="2.5"/>' +
+          '<circle cx="60" cy="15" r="4.5" fill="#fde047"/>';
+      } else {
+        body =
+          '<circle cx="60" cy="46" r="27" fill="url(#' + g + ')" stroke="#0f172a" stroke-width="2.5"/>' +
+          '<path d="M53 19 L67 19 L65 12 L55 12 Z" fill="#475569" stroke="#0f172a" stroke-width="2"/>' +
+          '<path d="M62 12 Q73 3 82 10" stroke="#d97706" stroke-width="3" fill="none"/>' +
+          '<circle cx="83" cy="10" r="4.5" fill="#fde047"/>' +
+          '<path d="M43 32 Q52 24 64 25" stroke="#fff" stroke-opacity="0.45" stroke-width="3.5" fill="none" stroke-linecap="round"/>';
+      }
+      return (
+        '<svg viewBox="0 0 120 82" width="128" height="82" aria-label="' + item.name + '">' +
+        '<defs><radialGradient id="' + g + '" cx="35%" cy="30%" r="75%">' +
+        '<stop offset="0%" stop-color="#ffffff" stop-opacity="0.55"/>' +
+        '<stop offset="45%" stop-color="' + c + '"/>' +
+        '<stop offset="100%" stop-color="#0f172a"/>' +
+        '</radialGradient></defs>' +
+        body +
+        renderEyesSvg(item.eyes || "googly") +
+        '</svg>'
+      );
+    }
+
+    function getDeviceId() {
+      let id = localStorage.getItem(STORAGE_ID_KEY);
+      if (!id) {
+        id = crypto.randomUUID ? crypto.randomUUID() : "dev-" + Math.random().toString(36).slice(2, 12);
+        localStorage.setItem(STORAGE_ID_KEY, id);
+      }
+      return id;
+    }
+
+    const deviceId = getDeviceId();
+    const defaultState = () => ({
+      name: "Brainrot-" + deviceId.slice(0, 4).toUpperCase(),
+      cash: START_CASH,
+      rebirths: 0,
+      floors: 1,
+      slapId: "paper_hand",
+      ownedSlaps: ["paper_hand"],
+      mythicPity: 0,
+      secretPity: 0,
+      discovered: [],
+      lockedUntil: 0,
+      lockCooldownUntil: 0,
+      slots: Array(SLOTS_PER_FLOOR).fill(null),
+      updatedAt: Date.now()
+    });
+            root.appendChild(h);
+        const grid = document.createElement("div");
+        grid.className = "grid";
+        for (let s = 0; s < SLOTS_PER_FLOOR; s++) {
+          const idx = f * SLOTS_PER_FLOOR + s;
+          const id = state.slots[idx];
+          const el = document.createElement("div");
+          el.className = "slot";
+          if (!id) {
+            el.innerHTML = '<div class="sub">Empty Slot #' + (idx + 1) + '</div>';
+          } else if (TRICK_BY_ID[id]) {
+            const t = TRICK_BY_ID[id];
+            el.innerHTML =
+              '<div class="model-box">' + renderBombSvg(t) + '</div>' +
+              '<span class="tag Trick">Trick Decoy</span>' +
+              '<strong>' + t.name + '</strong>' +
+              '<div class="sub">Booms 3s after stolen</div>';
+          } else if (BOMB_BY_ID[id]) {
+            const b = BOMB_BY_ID[id];
+            el.innerHTML =
+              '<div class="model-box">' + renderBombSvg(b) + '</div>' +
+              '<span class="tag ' + b.rarity + '">' + b.rarity + '</span>' +
+              '<strong>' + b.name + '</strong>' +
+              '<div style="color:var(--good)">+' + fmt(b.ips * incomeMult(state.rebirths)) + '/s</div>' +
+              '<button class="secondary">Sell (' + fmt(b.cost * 0.5) + ')</button>';
+            el.querySelector("button").onclick = () => {
+              state.cash += b.cost * 0.5;
+              state.slots[idx] = null;
+              setLog("Sold " + b.name + " for " + fmt(b.cost * 0.5) + ".");
+              saveLocal();
+              pushRemote();
+              render();
+            };
+          }
+          grid.appendChild(el);
+        }
+        root.appendChild(grid);
+      }
+    }
+
+    function renderRivals() {
+      const root = document.getElementById("rivals");
+      root.innerHTML = "";
+      const now = Date.now();
+      const myLocked = state.lockedUntil > now;
+      Object.entries(rivals).forEach(([id, rival]) => {
+        const card = document.createElement("div");
+        card.className = "slot";
+        const locked = (rival.lockedUntil || 0) > now;
+        const sneaking = sneakTargetId === id;
+        const head = document.createElement("div");
+        head.className = "row-between";
+        head.innerHTML =
+          '<div><strong>' + (rival.name || id.slice(0, 6)) + ' (' + (rival.floors || 1) + 'F)</strong> · ' +
+          '<span style="color:' + (locked ? "var(--danger)" : "var(--good)") + '">' +
+          (locked ? "Locked " + Math.ceil((rival.lockedUntil - now) / 1000) + "s" : "Unlocked") +
+          '</span></div>' +
+          '<div class="actions">' +
+          '<button class="secondary" data-sneak="1">' + (sneaking ? "Sneaking Outside..." : "Sneak Up to Base") + '</button>' +
+          '<button class="danger" data-slap="1">Slap Defender</button>' +
+          '</div>';
+        head.querySelector("[data-sneak]").onclick = () => {
+          if (!myLocked) return setLog("Lock your own base first before sneaking up to a rival!");
+          sneakTargetId = id;
+          setLog("Sneaking beside " + rival.name + "'s gate — steal once unlocked!");
+          renderRivals();
+        };
+        head.querySelector("[data-slap]").onclick = () => {
+          const slap = SLAPS.find(s => s.id === state.slapId) || SLAPS[0];
+          setLog("Slapped " + rival.name + " with " + slap.name + " — knocked back " + slap.knockback + "m!");
+        };
+        card.appendChild(head);
+        const grid = document.createElement("div");
+        grid.className = "grid";
+        (rival.slots || []).forEach((itemId, idx) => {
+          const model = TRICK_BY_ID[itemId] || BOMB_BY_ID[itemId];
+          if (!model) return;
+          const badge = TRICK_BY_ID[itemId] ? TRICK_BY_ID[itemId].disguiseRarity : model.rarity;
+          const canSteal = myLocked && sneaking && !locked && !activeSteal;
+          const slotEl = document.createElement("div");
+          slotEl.className = "slot";
+          slotEl.innerHTML =
+            '<div class="model-box">' + renderBombSvg(model) + '</div>' +
+            '<span class="tag ' + badge + '">' + badge + '</span>' +
+            '<strong>' + model.name + '</strong>' +
+            '<button ' + (canSteal ? "" : "disabled") + '>Sneak In &amp; Steal</button>';
+          slotEl.querySelector("button").onclick = () => startSteal(id, idx, itemId);
+          grid.appendChild(slotEl);
+        });
+        card.appendChild(grid);
+        root.appendChild(card);
+      });
+    }
+        function startSteal(rivalId, slotIdx, itemId) {
+      if (state.slots.findIndex(x => !x) === -1) return setLog("No empty slot in your base!");
+      const rival = rivals[rivalId];
+      if (!rival || (rival.lockedUntil || 0) > Date.now()) return setLog("Their base is still locked!");
+      activeSteal = true;
+      rival.slots[slotIdx] = null;
+      const trick = TRICK_BY_ID[itemId];
+      if (trick) {
+        setLog("Stole " + trick.name + "! Running home... wait, it's ticking!!");
+        render();
+        setTimeout(() => {
+          activeSteal = false;
+          setLog("KABOOM! " + trick.name + " was a Trick Bomb and blew up 3 seconds after you stole it!");
+          render();
+        }, 3000);
+        return;
+      }
+      const bomb = BOMB_BY_ID[itemId];
+      setLog("Snuck out with " + bomb.name + " (" + bomb.rarity + ")! Delivering...");
+      render();
+      setTimeout(() => {
+        activeSteal = false;
+        const slot = state.slots.findIndex(x => !x);
+        if (slot !== -1) {
+          state.slots[slot] = bomb.id;
+          markDiscovered(bomb.id);
+        }
+        setLog("Stole " + bomb.name + " (" + bomb.rarity + ") into Slot #" + (slot + 1) + "!");
+        saveLocal();
+        pushRemote();
+        render();
+      }, bomb.fuse * 1000);
+    }
+
+    function render() {
+      const now = Date.now();
+      const slap = SLAPS.find(s => s.id === state.slapId) || SLAPS[0];
+      document.getElementById("playerName").textContent = state.name;
+      document.getElementById("deviceId").textContent = deviceId.slice(0, 8);
+      document.getElementById("syncMode").textContent = dbBase ? "Live Firebase Sync" : "Local Demo Rivals";
+      document.getElementById("discovered").textContent = state.discovered.length;
+      document.getElementById("cash").textContent = fmt(state.cash);
+      document.getElementById("income").textContent = fmt(totalIps()) + "/s";
+      document.getElementById("floors").textContent = state.floors;
+      document.getElementById("rebirths").textContent = state.rebirths;
+      document.getElementById("mult").textContent = incomeMult(state.rebirths).toFixed(2) + "x";
+      document.getElementById("slapName").textContent = slap.name;
+      document.getElementById("pity").textContent = state.mythicPity + "/" + MYTHIC_PITY + " M · " + state.secretPity + "/" + SECRET_PITY + " S";
+
+      const lockBtn = document.getElementById("lockBtn");
+      if (state.lockedUntil > now) {
+        lockBtn.textContent = "Locked (" + Math.ceil((state.lockedUntil - now) / 1000) + "s)";
+        lockBtn.disabled = true;
+      } else if (state.lockCooldownUntil > now) {
+        lockBtn.textContent = "Cooldown (" + Math.ceil((state.lockCooldownUntil - now) / 1000) + "s)";
+        lockBtn.disabled = true;
+      } else {
+        lockBtn.textContent = "Lock Base (30s)";
+        lockBtn.disabled = false;
+      }
+
+      const rb = document.getElementById("rebirthBtn");
+      if (state.rebirths >= MAX_REBIRTHS) {
+        rb.textContent = "Max Rebirth (25.00x)";
+        rb.disabled = true;
+      } else {
+        rb.textContent = "Rebirth (+1F · " + REBIRTH_MULTS[state.rebirths + 1] + "x · " + fmt(REBIRTH_COSTS[state.rebirths]) + ")";
+        rb.disabled = state.cash < REBIRTH_COSTS[state.rebirths];
+      }
+
+      renderBelt();
+      renderSlapShop();
+      renderBase();
+      renderRivals();
+    }
+
+    document.getElementById("nameInput").value = state.name;
+    document.getElementById("saveNameBtn").onclick = () => {
+      const v = document.getElementById("nameInput").value.trim();
+      if (!v) return;
+      state.name = v.slice(0, 18);
+      saveLocal();
+      pushRemote();
+      setLog("Renamed account to " + state.name + ".");
+      render();
+    };
+    document.getElementById("lockBtn").onclick = () => {
+      const now = Date.now();
+      if (now < state.lockCooldownUntil) return;
+      state.lockedUntil = now + 30000;
+      state.lockCooldownUntil = now + 75000;
+      setLog("Your base is locked for 30s! Go sneak up to a rival base now.");
+      saveLocal();
+      pushRemote();
+      render();
+    };
+    document.getElementById("rebirthBtn").onclick = () => {
+      if (state.rebirths >= MAX_REBIRTHS || state.cash < REBIRTH_COSTS[state.rebirths]) return;
+      state.cash = START_CASH;
+      state.rebirths++;
+      state.floors = state.rebirths + 1;
+      state.slots = Array(state.floors * SLOTS_PER_FLOOR).fill(null);
+      setLog("Rebirth #" + state.rebirths + "! Unlocked Floor " + state.floors + " (" + incomeMult(state.rebirths).toFixed(2) + "x income).");
+      saveLocal();
+      pushRemote();
+      render();
+    };
+    document.getElementById("cycleBeltBtn").onclick = refreshBelt;
+    document.getElementById("simRaidBtn").onclick = () => triggerStealAlert("SKIBIDIVAULTINI", "TACTICALINI NUKEINI");
+
+    refreshBelt();
+    setInterval(() => {
+      state.cash += totalIps() / 2;
+      saveLocal();
+      render();
+    }, 500);
+    if (dbBase) {
+      pushRemote();
+      pullRemote();
+      setInterval(() => {
+        pushRemote();
+        pullRemote();
+      }, 3000);
+    }
+    render();
+  </script>
+</body>
+</html>
+
